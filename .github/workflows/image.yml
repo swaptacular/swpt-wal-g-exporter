@@ -38,6 +38,10 @@ jobs:
           docker build --progress=plain --label "org.opencontainers.image.revision=$GITHUB_SHA" -t exporter:test .
       - name: Run image smoke tests
         run: bash tests/smoke.sh exporter:test
+      - name: Exercise Spilo, encrypted backups and MinIO recovery
+        if: matrix.arch == 'amd64'
+        timeout-minutes: 14
+        run: bash tests/spilo/run.sh exporter:test
       - name: Push tested platform image
         if: github.event_name == 'push' && github.repository == 'swaptacular/swpt-wal-g-exporter'
         env:

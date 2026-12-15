@@ -1,0 +1,77 @@
+# Disposable credentials and project name are supplied by run.sh.
+x-sidecar: &sidecar
+  network_mode: service:db
+  volumes:
+    - config:/run/etc:ro
+    - ${CERTS:?}/public.crt:/certs/minio/ca.crt:ro
+
+x-pg: &pg
+  PGHOST: 127.0.0.1
+  PGPORT: "5432"
+  PGUSER: postgres
+  PGPASSWORD: ${DB_PASSWORD:?}
+  PGSSLMODE: require
+
+services:
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-06-13T11-33-47Z
+    command: server --certs-dir /tls /data
+    environment:
+      MINIO_ROOT_USER: teststorage
+      MINIO_ROOT_PASSWORD: ${S3_PASSWORD:?}
+    volumes:
+      - ${CERTS:?}:/tls
+
+  db:
+    image: ghcr.io/swaptacular/spilo-17@sha256:23861da069941ff5345e6a97455e60a63fc2f16c97857da8f85560370726cbe7
+    shm_size: 256mb
+    environment:
+      SCOPE: integration
+      SPILO_PROVIDER: local
+      PGVERSION: "17"
+      PGPASSWORD_SUPERUSER: ${DB_PASSWORD:?}
+      PGPASSWORD_STANDBY: ${DB_PASSWORD:?}
+      USE_WALG_BACKUP: "true"
+      USE_WALG_RESTORE: "true"
+      WAL_S3_BUCKET: backups
+      AWS_ACCESS_KEY_ID: teststorage
+      AWS_SECRET_ACCESS_KEY: ${S3_PASSWORD:?}
+      AWS_ENDPOINT: https://minio:9000
+      AWS_REGION: us-east-1
+      AWS_S3_FORCE_PATH_STYLE: "true"
+      WALG_S3_CA_CERT_FILE: /certs/minio/ca.crt
+      WALG_LIBSODIUM_KEY: ${BACKUP_KEY:?}
+      WALG_LIBSODIUM_KEY_TRANSFORM: hex
+      WALG_DELTA_MAX_STEPS: "0"
+      BACKUP_SCHEDULE: "0 0 1 1 *"
+      SPILO_CONFIGURATION: '{"postgresql":{"parameters":{"shared_buffers":"64MB","max_connections":50}}}'
+    volumes:
+      - config:/run/etc
+      - ${CERTS:?}/public.crt:/certs/minio/ca.crt:ro
+    ports:
+      - "127.0.0.1::9351"
+      - "127.0.0.1::9352"
+
+  candidate:
+    <<: *sidecar
+    image: ${TEST_IMAGE:?}
+    pull_policy: never
+    environment:
+      <<: *pg
+      PGAPPNAME: candidate
+    command:
+      - -backup-list.scrape-interval=5s
+      - -wal-verify.scrape-interval=5s
+      - -storage-check.scrape-interval=5s
+
+  legacy:
+    <<: *sidecar
+    image: ghcr.io/swaptacular/wal-g-exporter@sha256:5f842526cdf313a3746acb8c991abc6e9243b6dc902bbf21638588e7b38803ad
+    environment:
+      <<: *pg
+      PGAPPNAME: legacy
+      HTTP_PORT: "9352"
+      WAL_G_SCRAPE_INTERVAL: "5"
+
+volumes:
+  config:
