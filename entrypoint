@@ -1,0 +1,38 @@
+#!/bin/sh
+set -eu
+
+# Spilo writes the shared envdir asynchronously. Wait for a storage prefix,
+# rather than starting as soon as the mount point exists.
+dir=${WALG_ENV_DIR-/run/etc/wal-e.d/env}
+if [ -n "$dir" ]; then
+    remaining=${WALG_ENV_WAIT_SECONDS-180}
+    case "$remaining" in
+        ''|*[!0-9]*) echo "Invalid WALG_ENV_WAIT_SECONDS" >&2; exit 64 ;;
+    esac
+    ready() {
+        for file in "$dir"/WALG_*_PREFIX "$dir"/WALE_*_PREFIX; do
+            if [ -f "$file" ] && [ -r "$file" ] && [ -s "$file" ]; then
+                return 0
+            fi
+        done
+        return 1
+    }
+    while ! ready; do
+        if [ "$remaining" -le 0 ]; then
+            echo "Timed out waiting for a readable WAL-G storage prefix in $dir" >&2
+            exit 1
+        fi
+        sleep 1
+        remaining=$((remaining - 1))
+    done
+fi
+
+set -- /usr/local/bin/walg-exporter \
+    -backup-list.scrape-interval=10m \
+    -wal-verify.scrape-interval=5m \
+    -storage-check.scrape-interval=5m \
+    "$@" -walg.path=/usr/local/bin/wal-g-timeout
+if [ -n "$dir" ]; then
+    exec envdir "$dir" "$@"
+fi
+exec "$@"

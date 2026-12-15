@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+
+# The upstream storage probe has its own 10s deadline. Finish cleanup before
+# that deadline so the exporter does not kill timeout and leave WAL-G behind.
+case "$1" in
+    st) limit=7s ;;
+    backup-list|wal-verify) limit=60s ;;
+    *) echo "Unexpected monitoring command" >&2; exit 64 ;;
+esac
+exec timeout --kill-after=2s "$limit" /usr/local/bin/wal-g "$@"

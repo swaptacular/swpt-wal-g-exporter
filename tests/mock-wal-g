@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+[ "$WALG_FILE_PREFIX" = /tmp/archive ]
+[ "$PGHOST" = 127.0.0.1 ]
+case "$*" in
+    "backup-list --detail --json")
+        echo '[{"backup_name":"base_000000010000000000000001","start_time":"2026-01-01T00:00:00Z","finish_time":"2026-01-01T00:00:30Z"}]' ;;
+    "wal-verify integrity timeline --json")
+        echo '{"integrity":{"status":"FAILURE","details":[{"timeline_id":1,"status":"MISSING_LOST","segments_count":1}]},"timeline":{"status":"OK"}}' ;;
+    "st check read")
+        if [ "${HANG:-}" = yes ]; then exec sleep 120; fi ;;
+    *) exit 64 ;;
+esac
