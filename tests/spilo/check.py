@@ -106,7 +106,7 @@ def main():
     wait_for(healthy, seconds=180)
     # Requiring a new backup prevents stale success metrics from passing the test.
     compose("exec", "-T", "-u", "postgres", "db", "envdir", "/run/etc/wal-e.d/env",
-            "sh", "-ec", 'wal-g backup-push "$PGDATA"')
+            "bash", "-ec", '/scripts/postgres_backup.sh "$PGDATA"')
     wait_for(lambda x: healthy(x) and x['walg_backups{backup_type="full"}'] > count)
     print("MinIO recovery and discovery of a new backup verified")
     for _ in range(12):

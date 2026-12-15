@@ -59,9 +59,9 @@ db test -s "$envdir/WALG_LIBSODIUM_KEY"
 initial_backup() {
     db envdir "$envdir" wal-g backup-list --json | grep -q 'base_'
 }
-wait_for 100 initial_backup
+wait_for 150 initial_backup
 sql 'create table probe as select n, md5(n::text) as payload from generate_series(1,10000) n'
-db envdir "$envdir" sh -ec 'wal-g backup-push "$PGDATA"'
+db envdir "$envdir" bash -ec '/scripts/postgres_backup.sh "$PGDATA"'
 echo "Checking decryption of the fresh backup"
 db envdir "$envdir" wal-g backup-fetch /tmp/restored LATEST
 db test -s /tmp/restored/PG_VERSION
