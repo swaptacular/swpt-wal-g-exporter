@@ -38,6 +38,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=minio' \
     -addext 'subjectAltName=DNS:minio' -keyout "$CERTS/private.key" \
     -out "$CERTS/public.crt" 2>/dev/null
 chmod 644 "$CERTS/public.crt"
+dc pull --quiet db minio legacy
 dc up -d minio
 make_bucket() {
     dc exec -T minio sh -ec '
@@ -82,4 +83,4 @@ db test -s /tmp/fetched-wal
 dc up -d --no-deps candidate legacy
 export NEW_URL="http://$(dc port db 9351)/metrics"
 export OLD_URL="http://$(dc port db 9352)/metrics"
-python3 check.py
+python3 -u check.py

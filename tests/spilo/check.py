@@ -104,7 +104,11 @@ def main():
     print("MinIO outage detected")
     compose("start", "minio")
     wait_for(healthy, seconds=180)
-    print("MinIO recovery detected")
+    # Requiring a new backup prevents stale success metrics from passing the test.
+    compose("exec", "-T", "-u", "postgres", "db", "envdir", "/run/etc/wal-e.d/env",
+            "sh", "-ec", 'wal-g backup-push "$PGDATA"')
+    wait_for(lambda x: healthy(x) and x['walg_backups{backup_type="full"}'] > count)
+    print("MinIO recovery and discovery of a new backup verified")
     for _ in range(12):
         assert sql("select count(*) from pg_stat_activity where datname = 'postgres' "
                    "and state = 'idle in transaction'") == "0"
