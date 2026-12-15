@@ -1,0 +1,34 @@
+name: Tag Spilo-tested WAL-G 3.0.10 revision 2
+
+on:
+  push:
+    branches: [release/wal-g-3.0.10-r2]
+
+permissions:
+  packages: write
+
+jobs:
+  tag:
+    if: github.repository == 'swaptacular/swpt-wal-g-exporter'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # Tested by https://github.com/swaptacular/swpt-wal-g-exporter/actions/runs/49523571940
+      - name: Copy the exact tested manifest list without rebuilding
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/swaptacular/swpt-wal-g-exporter
+          DIGEST: sha256:768d13b224c178e421bc9f5f734b5492e30ab81c1ca19a899911008d27c25fa8
+          TAG: wal-g-3.0.10-r2
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools inspect "$IMAGE@$DIGEST"
+          if docker buildx imagetools inspect "$IMAGE:$TAG" >current 2>err; then
+            test "$(awk '/^Digest:/ {print $2; exit}' current)" = "$DIGEST"
+          else
+            grep -Eiq 'not found|manifest unknown' err || { cat err; exit 1; }
+            docker buildx imagetools create --tag "$IMAGE:$TAG" "$IMAGE@$DIGEST"
+          fi
+          docker buildx imagetools inspect "$IMAGE:$TAG" | tee release
+          test "$(awk '/^Digest:/ {print $2; exit}' release)" = "$DIGEST"
