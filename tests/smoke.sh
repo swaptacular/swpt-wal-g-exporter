@@ -18,6 +18,7 @@ mock="$PWD/mock-wal-g:/usr/local/bin/wal-g:ro"
 # Exercise the real CLI and local storage with no database or cloud credentials.
 docker run --rm --network none --entrypoint sh "$image" -ec '
     test "$(id -u)" != 0
+    test "$(id -un)" = exporter
     test -s /etc/ssl/certs/ca-certificates.crt
     wal-g --version
     export WALG_FILE_PREFIX=/tmp/archive

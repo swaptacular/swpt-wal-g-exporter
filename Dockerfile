@@ -9,9 +9,9 @@ RUN set -eu; \
     mkdir -p /out/licenses; \
     find . -maxdepth 1 -iname 'licen*' -type f -exec cp {} /out/licenses/ \;
 WORKDIR /src/cmd/pg/exporter
-ENV GOTOOLCHAIN=local CGO_ENABLED=0
+ENV GOTOOLCHAIN=local CGO_ENABLED=0 GOFLAGS=-trimpath
 RUN go mod download && go mod verify && go test -mod=readonly ./... && \
-    go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/walg-exporter .
+    go build -mod=readonly -ldflags="-s -w" -o /out/walg-exporter .
 
 ARG TARGETARCH
 RUN set -eu; \
@@ -35,6 +35,9 @@ COPY --from=build /out/licenses/ /usr/share/doc/wal-g/
 COPY LICENSE /usr/share/doc/swpt-wal-g-exporter/LICENSE
 COPY --from=build /out/wal-g /out/walg-exporter /usr/local/bin/
 COPY --chmod=0755 entrypoint wal-g-timeout /usr/local/bin/
+# WAL-G looks up the current user even for storage-only commands.
+RUN echo 'exporter:x:65532:' >> /etc/group && \
+    echo 'exporter:x:65532:65532:WAL-G exporter:/tmp:/usr/sbin/nologin' >> /etc/passwd
 USER 65532:65532
 ENV HOME=/tmp
 EXPOSE 9351

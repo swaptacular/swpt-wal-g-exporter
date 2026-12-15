@@ -28,8 +28,9 @@ Restart the sidecar after changing envdir contents.
 
 * Supply libpq connection variables for WAL verification, including `PGHOST`,
   `PGPORT`, `PGUSER` and credentials from a Secret. Mount any required CA files.
-* The default user is `65532:65532`. Set the pod's security context to a UID/GID
-  that can read the shared files. Keep credentials private.
+* Keep the default `exporter` user (`65532:65532`). WAL-G needs a matching
+  `/etc/passwd` entry. Use a shared group for read access to Spilo files and
+  keep credentials private.
 * Use a primary instance or filter results by primary in Prometheus. The exporter
   does not implement Patroni leader election or gate collection on the pod role.
 * Use a writable `/tmp` if the root filesystem is read-only.
