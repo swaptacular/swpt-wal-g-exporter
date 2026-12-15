@@ -68,7 +68,7 @@ db test -s /tmp/restored/PG_VERSION
 # A different, well-formed 32-byte key must fail to restore the same backup.
 status=0
 failure=$(db envdir "$envdir" env WALG_LIBSODIUM_KEY="$(openssl rand -hex 32)" \
-    WALG_DOWNLOAD_FILE_RETRIES=1 timeout -k 3s 30s wal-g backup-fetch /tmp/wrong-key LATEST 2>&1) || status=$?
+    WALG_DOWNLOAD_FILE_RETRIES=0 timeout -k 3s 30s wal-g backup-fetch /tmp/wrong-key LATEST 2>&1) || status=$?
 if (( status == 0 || status == 124 || status == 137 )) || \
     ! grep -Eiq 'corrupted chunk|decrypt|authentication failed|corrupted libsodium' <<<"$failure"; then
     echo "Expected a libsodium decryption failure, got exit status $status" >&2
