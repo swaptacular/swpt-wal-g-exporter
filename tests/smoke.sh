@@ -16,7 +16,7 @@ chmod 755 "$tmp"
 mock="$PWD/mock-wal-g:/usr/local/bin/wal-g:ro"
 
 # Exercise the real CLI and local storage with no database or cloud credentials.
-docker run --rm --network none --entrypoint sh "$image" -ec '
+docker run --rm --network none -e WALG_ENV_DIR= --entrypoint sh "$image" -ec '
     test "$(id -u)" != 0
     test "$(id -un)" = exporter
     test -s /etc/ssl/certs/ca-certificates.crt
@@ -39,7 +39,7 @@ rm -f "$tmp.log"
 # must produce a failed integrity metric even though storage is accessible.
 container=$(docker run -d -p 127.0.0.1::9351 -e PGHOST=127.0.0.1 \
     -v "$tmp:/run/etc/wal-e.d/env:ro" -v "$mock" "$image" \
-    -backup-list.scrape-interval=2s)
+    -backup-list.scrape-interval=2s -wal-verify.scrape-interval=2s)
 sleep 1
 printf '/tmp/archive\n' >"$tmp/WALG_FILE_PREFIX"
 chmod 644 "$tmp/WALG_FILE_PREFIX"
@@ -55,9 +55,26 @@ grep -q '^walg_wal_verify_status{operation="integrity"} 0$' <<<"$metrics"
 grep -q '^walg_wal_integrity_status{.*timeline_id="1".*} 0$' <<<"$metrics"
 grep -q '^walg_scrape_errors_total 0$' <<<"$metrics"
 
+# Spilo can finish writing its encryption settings after the first poll.
+# The same exporter must recover on a later check without a restart.
+started=$(docker inspect -f '{{.State.StartedAt}}' "$container")
+printf 'test-key\n' >"$tmp/WALG_LIBSODIUM_KEY"
+printf 'hex\n' >"$tmp/WALG_LIBSODIUM_KEY_TRANSFORM"
+chmod 644 "$tmp/WALG_LIBSODIUM_KEY" "$tmp/WALG_LIBSODIUM_KEY_TRANSFORM"
+for attempt in {1..20}; do
+    metrics=$(curl -fs --max-time 2 "http://$address/metrics" || true)
+    if grep -q '^walg_wal_verify_status{operation="integrity"} 1$' <<<"$metrics"; then break; fi
+    sleep 1
+done
+grep -q '^walg_wal_verify_status{operation="integrity"} 1$' <<<"$metrics"
+grep -q '^walg_wal_integrity_status{.*timeline_id="1".*} 1$' <<<"$metrics"
+grep -q '^walg_scrape_errors_total 0$' <<<"$metrics"
+test "$started" = "$(docker inspect -f '{{.State.StartedAt}}' "$container")"
+echo "Verified recovery after late Spilo encryption settings"
+
 # A hung probe should return GNU timeout's exit status well before the mock exits.
 status=0
-docker run --rm --network none -v "$mock" -e HANG=yes \
+docker run --rm --network none -v "$mock" -e WALG_ENV_DIR= -e HANG=yes \
     -e WALG_FILE_PREFIX=/tmp/archive -e PGHOST=127.0.0.1 \
     --entrypoint wal-g-timeout "$image" st check read || status=$?
 test "$status" -eq 124

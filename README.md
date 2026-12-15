@@ -15,7 +15,7 @@ bash tests/smoke.sh swpt-wal-g-exporter:local
 
 The build verifies the pinned upstream archives and runs WAL-G's exporter integration tests.
 The smoke tests exercise the real CLI against local file storage, then use a mock CLI for
-delayed Spilo setup, a WAL gap and a stalled storage probe. No production credentials are needed.
+delayed Spilo setup, recovery from missing encryption settings, a WAL gap and a stalled storage probe. No production credentials are needed.
 
 ### Spilo integration test
 
@@ -52,10 +52,13 @@ from the fetched files and replaying WAL remains a separate restore drill.
 
 Mount Spilo's WAL-G environment directory read-only at `/run/etc/wal-e.d/env`.
 The entrypoint waits up to 180 seconds for a readable, nonempty `WALG_*_PREFIX`
-or `WALE_*_PREFIX` file, then loads the directory with `envdir`. Set
+or `WALE_*_PREFIX` file. Set
 `WALG_ENV_DIR` to change the path or set it to the empty string to pass
 WAL-G settings directly. Set `WALG_ENV_WAIT_SECONDS` to change the wait.
-Restart the sidecar after changing envdir contents.
+The wrapper loads the directory with `envdir` for every WAL-G command. If Spilo
+writes the encryption key after the prefix, the first check may fail. Subsequent
+polls pick up the completed configuration without restarting the sidecar.
+The parent exporter process does not need to hold the encryption key.
 
 * Supply libpq connection variables for WAL verification, including `PGHOST`,
   `PGPORT`, `PGUSER` and credentials from a Secret. Mount any required CA files.

@@ -27,12 +27,10 @@ if [ -n "$dir" ]; then
     done
 fi
 
-set -- /usr/local/bin/walg-exporter \
+# A prefix can appear before Spilo writes the key. Let each WAL-G
+# invocation read the current files instead of caching a partial envdir.
+exec /usr/local/bin/walg-exporter \
     -backup-list.scrape-interval=10m \
     -wal-verify.scrape-interval=5m \
     -storage-check.scrape-interval=5m \
     "$@" -walg.path=/usr/local/bin/wal-g-timeout
-if [ -n "$dir" ]; then
-    exec envdir "$dir" "$@"
-fi
-exec "$@"

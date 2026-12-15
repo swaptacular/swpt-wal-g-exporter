@@ -8,4 +8,10 @@ case "$1" in
     backup-list|wal-verify) limit=60s ;;
     *) echo "Unexpected monitoring command" >&2; exit 64 ;;
 esac
-exec timeout --kill-after=2s "$limit" /usr/local/bin/wal-g "$@"
+set -- /usr/local/bin/wal-g "$@"
+dir=${WALG_ENV_DIR-/run/etc/wal-e.d/env}
+if [ -n "$dir" ]; then
+    # Preserve the upstream exporter's exclusions after loading Spilo settings.
+    set -- envdir "$dir" /usr/bin/env -u WALG_LOG_LEVEL -u S3_LOG_LEVEL "$@"
+fi
+exec timeout --kill-after=2s "$limit" "$@"
