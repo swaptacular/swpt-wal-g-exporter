@@ -63,12 +63,16 @@ wait_for 150 initial_backup
 sql 'create table probe as select n, md5(n::text) as payload from generate_series(1,10000) n'
 db envdir "$envdir" bash -ec '/scripts/postgres_backup.sh "$PGDATA"'
 echo "Checking decryption of the fresh backup"
-db envdir "$envdir" wal-g backup-fetch /tmp/restored LATEST
+db envdir "$envdir" env WALG_DOWNLOAD_FILE_RETRIES=1 timeout 60s wal-g backup-fetch /tmp/restored LATEST
 db test -s /tmp/restored/PG_VERSION
 # A different, well-formed 32-byte key must fail to restore the same backup.
-if db envdir "$envdir" env WALG_LIBSODIUM_KEY="$(openssl rand -hex 32)" \
-    wal-g backup-fetch /tmp/wrong-key LATEST >/dev/null 2>&1; then
-    echo "Backup could be restored with the wrong key" >&2
+status=0
+failure=$(db envdir "$envdir" env WALG_LIBSODIUM_KEY="$(openssl rand -hex 32)" \
+    WALG_DOWNLOAD_FILE_RETRIES=1 timeout -k 3s 30s wal-g backup-fetch /tmp/wrong-key LATEST 2>&1) || status=$?
+if (( status == 0 || status == 124 || status == 137 )) || \
+    ! grep -Eiq 'corrupted chunk|decrypt|authentication failed|corrupted libsodium' <<<"$failure"; then
+    echo "Expected a libsodium decryption failure, got exit status $status" >&2
+    tail -n 10 <<<"$failure" >&2
     exit 1
 fi
 echo "Verified that the backup requires its encryption key"
@@ -78,7 +82,7 @@ sql 'select pg_switch_wal()'
 archived() { [[ $(sql "select last_archived_wal >= '$segment' from pg_stat_archiver") == t ]]; }
 wait_for 90 archived
 echo "Archived $segment"
-db envdir "$envdir" wal-g wal-fetch "$segment" /tmp/fetched-wal
+db envdir "$envdir" env WALG_DOWNLOAD_FILE_RETRIES=1 timeout 60s wal-g wal-fetch "$segment" /tmp/fetched-wal
 db test -s /tmp/fetched-wal
 dc up -d --no-deps candidate legacy
 export NEW_URL="http://$(dc port db 9351)/metrics"

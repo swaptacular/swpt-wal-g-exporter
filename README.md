@@ -17,6 +17,37 @@ The build verifies the pinned upstream archives and runs WAL-G's exporter integr
 The smoke tests exercise the real CLI against local file storage, then use a mock CLI for
 delayed Spilo setup, a WAL gap and a stalled storage probe. No production credentials are needed.
 
+### Spilo integration test
+
+On Linux amd64 with Docker Compose v2, cgroup v2, Python 3 and OpenSSL, run the
+same test that gates multi-platform publishing in GitHub Actions:
+
+```sh
+bash tests/spilo/run.sh swpt-wal-g-exporter:local
+```
+
+The test creates a disposable Compose project with fresh database credentials,
+a private test key and a TLS certificate for MinIO. It needs no production
+secrets. Spilo 17 (4.0-p2) runs Patroni and supplies the shared `/run/etc`
+volume. Both exporters use the database's network namespace and bind their
+metrics ports to loopback on the Docker host. The test removes the project
+and its data volumes on exit.
+
+* Wait for Spilo's initial backup, load test data and run its own backup script.
+  Fetch the full backup with the correct libsodium key and reject a wrong key.
+  Generate more data, force a WAL switch and fetch the archived segment.
+* Check the official exporter's WAL integrity and timeline status. Compare its
+  full backup count and latest start time with the legacy 0.3.1 exporter.
+* Compare container CPU and memory over one minute and sample idle PostgreSQL
+  transactions. Both exporters use **accelerated five-second intervals**. These
+  measurements include subprocesses and describe the CI workload only. The
+  legacy exporter sleeps after each cycle, so the exact cycle counts can differ.
+* Stop MinIO, require the storage probe to fail, restart it, then create and
+  discover another backup. Check for idle transactions with the new exporter alone.
+
+This checks retrieval and decryption. Starting a separate PostgreSQL server
+from the fetched files and replaying WAL remains a separate restore drill.
+
 ## Run with Spilo
 
 Mount Spilo's WAL-G environment directory read-only at `/run/etc/wal-e.d/env`.
